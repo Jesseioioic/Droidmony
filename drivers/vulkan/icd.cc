@@ -15,7 +15,25 @@ struct VkNativeBufferOHOS { VkStructureType sType; const void*pNext; BufferHandl
 #define API static VKAPI_ATTR
 static PFN_vkGetInstanceProcAddr tu_gipa; static PFN_GetPhysicalDeviceProcAddr tu_gpdpa; static PFN_vkGetDeviceProcAddr tu_gdpa; static VkInstance inst;
 static Devices<VkDevice,VkQueue,VkSemaphore,Lock> devs;
-static bool mali; static bool load(){ static bool ok=[]{ int k=open("/dev/kgsl-3d0",O_RDWR|O_CLOEXEC); if(k>=0)close(k); mali=k<0; bool jm=false; if(mali){ int m=open("/dev/mali0",O_RDWR|O_CLOEXEC); KbVersion mv={0,0}; jm=m>=0&&ioctl(m,_IOWR(0x80,52,KbVersion),&mv)!=0; if(m>=0)close(m); } void*l=dlopen(k>=0?"/vendor/lib64/passthrough/vulkan.tu.so":jm?"/vendor/lib64/passthrough/vulkan.mali.jm.so":"/vendor/lib64/passthrough/vulkan.mali.so",RTLD_NOW|RTLD_LOCAL); if(!l&&jm)l=dlopen("/vendor/lib64/passthrough/vulkan.mali.so",RTLD_NOW|RTLD_LOCAL); if(!l){ LOG(6,"no driver: %{public}s",dlerror()); return false; } tu_gipa=(PFN_vkGetInstanceProcAddr)dlsym(l,"vk_icdGetInstanceProcAddr"); tu_gpdpa=(PFN_GetPhysicalDeviceProcAddr)dlsym(l,"vk_icdGetPhysicalDeviceProcAddr"); auto neg=(VkResult(*)(u32*))dlsym(l,"vk_icdNegotiateLoaderICDInterfaceVersion"); u32 v=5; if(neg)neg(&v); return tu_gipa!=nullptr; }(); return ok; }
+// The GPU's model, asked of kbase itself (drivers/kbase.h). A Job Manager kernel answers with the GPU props only after its version handshake, and the
+// model is needed there because a Bifrost build (arch 7, what drivers/mali/kirin.sh makes for the Kirin 990's Mali-G76) cannot drive a Valhall Job
+// Manager GPU such as the Mali-G57 in a Unisoc T606, while the universal build (arch 6 to 9, drivers/mali/mali.sh) has PanVK's jm-v9 backend in it.
+// Returns the top 16 bits of the GPU_ID register (0x7211 a G76, 0x9000 a G57), or 0 when the kernel does not say.
+struct KbGpuProps { uint64_t buffer; uint32_t size,flags; };
+static unsigned kbase_product(int fd){ KbVersion v={0,0}; if(ioctl(fd,_IOWR(0x80,52,KbVersion),&v)==0)return 0; // a command stream front, which only ever uses the universal driver
+  v={0,0}; if(ioctl(fd,_IOWR(0x80,0,KbVersion),&v)||v.major!=11)return 0; KbFlags f={0}; if(ioctl(fd,_IOW(0x80,1,KbFlags),&f))return 0;
+  KbGpuProps g={0,0,0}; int n=ioctl(fd,_IOW(0x80,3,KbGpuProps),&g); if(n<=0||n>65536)return 0; // with size 0 the kernel answers with the length
+  uint8_t*b=(uint8_t*)malloc((size_t)n); if(!b)return 0; g.buffer=(uint64_t)(uintptr_t)b; g.size=(uint32_t)n; unsigned id=0;
+  if(ioctl(fd,_IOW(0x80,3,KbGpuProps),&g)>=0)for(unsigned o=0;o+4<=(unsigned)n;){ uint32_t h; memcpy(&h,b+o,4); o+=4; unsigned w=1u<<(h&3); if(o+w>(unsigned)n)break; if((h>>2)==55){ uint64_t r=0; memcpy(&r,b+o,w); id=(unsigned)((r>>16)&0xffffu); break; } o+=w; } // 55: KBASE_GPUPROP_RAW_GPU_ID
+  free(b); return id; }
+static bool mali; static bool load(){ static bool ok=[]{ int k=open("/dev/kgsl-3d0",O_RDWR|O_CLOEXEC); if(k>=0)close(k); mali=k<0; bool jm=false; unsigned prod=0;
+  if(mali){ int m=open("/dev/mali0",O_RDWR|O_CLOEXEC); if(m>=0){ KbVersion mv={0,0}; jm=ioctl(m,_IOWR(0x80,52,KbVersion),&mv)!=0; if(jm)prod=kbase_product(m); close(m); } }
+  // Valhall (arch 9 and later) takes the universal driver; Bifrost keeps the one built for it, and either falls back to the other.
+  const bool valhall=prod>=0x9000;
+  const char*U="/vendor/lib64/passthrough/vulkan.mali.so", *B="/vendor/lib64/passthrough/vulkan.mali.jm.so";
+  void*l=dlopen(k>=0?"/vendor/lib64/passthrough/vulkan.tu.so":jm&&!valhall?B:U,RTLD_NOW|RTLD_LOCAL); if(!l&&jm)l=dlopen(valhall?B:U,RTLD_NOW|RTLD_LOCAL);
+  if(jm)LOG(6,"mali: job manager, gpu %{public}x, %{public}s driver",prod,valhall?"universal":"bifrost");
+  if(!l){ LOG(6,"no driver: %{public}s",dlerror()); return false; } tu_gipa=(PFN_vkGetInstanceProcAddr)dlsym(l,"vk_icdGetInstanceProcAddr"); tu_gpdpa=(PFN_GetPhysicalDeviceProcAddr)dlsym(l,"vk_icdGetPhysicalDeviceProcAddr"); auto neg=(VkResult(*)(u32*))dlsym(l,"vk_icdNegotiateLoaderICDInterfaceVersion"); u32 v=5; if(neg)neg(&v); return tu_gipa!=nullptr; }(); return ok; }
 #define I(n) ((PFN_##n)tu_gipa(inst,#n))                                                        // the driver's own function
 static PFN_vkVoidFunction dev_proc_on(VkDevice d,const char*n){ auto g=__atomic_load_n(&tu_gdpa,__ATOMIC_ACQUIRE); return d&&g?g(d,n):nullptr; }
 static PFN_vkVoidFunction dev_proc(const char*n){ auto g=__atomic_load_n(&tu_gdpa,__ATOMIC_ACQUIRE); return g?devs.resolve(g,n):nullptr; }

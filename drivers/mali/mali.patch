@@ -104,3 +104,97 @@ index 64b7169..502c873 100644
     nir_def *base = PAN_ARCH >= 9
                        ? nir_load_constant_base_ptr(b, 1, 64)
                        : load_sysval(b, common, 64, constant_data);
+
+The Job Manager path of a phone kernel: HarmonyOS 5 and 7 hand a driver semaphores it never created, and ask for the fd of semaphores and buffers whose sync type has no import or export at all (a Job Manager kbase cannot export a dma fence before arch 10). Mesa dereferenced the NULL semaphore and called through the NULL function pointer, which killed render_service (SIGSEGV at 0x48, then at 0x0) on every start, before any of the picture reached the screen.
+
+diff --git a/src/vulkan/runtime/vk_semaphore.c b/src/vulkan/runtime/vk_semaphore.c
+index 534eaa7..eae08c5 100644
+--- a/src/vulkan/runtime/vk_semaphore.c
++++ b/src/vulkan/runtime/vk_semaphore.c
+@@ -453,6 +453,11 @@ vk_common_ImportSemaphoreWin32HandleKHR(VkDevice _device,
+       const struct vk_sync_type *sync_type =
+          get_semaphore_sync_type(device->physical, semaphore->type, handle_type);
+ 
++      /* No sync type for this handle type: a null deref in vk_sync_create
++       * otherwise, which is how HarmonyOS' render_service dies here. */
++      if (unlikely(sync_type == NULL))
++         return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++
+       VkResult result = vk_sync_create(device, sync_type, 0 /* flags */,
+                                        0 /* initial_value */, &temporary);
+       if (result != VK_SUCCESS)
+@@ -544,6 +549,10 @@ vk_common_ImportSemaphoreFdKHR(VkDevice _device,
+    assert(pImportSemaphoreFdInfo->sType ==
+           VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR);
+ 
++   /* HarmonyOS hands over semaphores it never managed to create. */
++   if (unlikely(semaphore == NULL))
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++
+    const int fd = pImportSemaphoreFdInfo->fd;
+    const VkExternalSemaphoreHandleTypeFlagBits handle_type =
+       pImportSemaphoreFdInfo->handleType;
+@@ -567,6 +576,12 @@ vk_common_ImportSemaphoreFdKHR(VkDevice _device,
+ 
+       const struct vk_sync_type *sync_type =
+          get_semaphore_sync_type(device->physical, semaphore->type, handle_type);
++      /* msh: no sync type takes this handle for this semaphore type, and
++       * vk_sync_create() then dereferences the NULL type: that is how
++       * HarmonyOS' render_service died (SIGSEGV at address 0x0). */
++      if (unlikely(sync_type == NULL))
++         return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++
+ 
+       VkResult result = vk_sync_create(device, sync_type, 0 /* flags */,
+                                        0 /* initial_value */, &temporary);
+@@ -635,8 +650,22 @@ vk_common_GetSemaphoreFdKHR(VkDevice _device,
+ 
+    assert(pGetFdInfo->sType == VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR);
+ 
++   /* msh: HarmonyOS' render_service asks for an fd of a semaphore it never
++    * created (RSUiCaptureTaskParallel -> OptimizedFlushAndSubmit ->
++    * GetFenceFdFromSemaphore). Dereferencing it here read address 0x48 and
++    * killed the renderer during every start. */
++   if (unlikely(semaphore == NULL)) {
++      *pFd = -1;
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   }
++
+    struct vk_sync *sync = vk_semaphore_get_active_sync(semaphore);
+ 
++   if (unlikely(sync == NULL)) {
++      *pFd = -1;
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   }
++
+    VkResult result;
+    switch (pGetFdInfo->handleType) {
+    case VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT:
+diff --git a/src/vulkan/runtime/vk_sync.c b/src/vulkan/runtime/vk_sync.c
+index e5eb134..575c301 100644
+--- a/src/vulkan/runtime/vk_sync.c
++++ b/src/vulkan/runtime/vk_sync.c
+@@ -502,6 +502,12 @@ vk_sync_import_sync_file(struct vk_device *device,
+    if (sync_file < 0 && sync->type->signal)
+       return sync->type->signal(device, sync, 0);
+ 
++   /* msh: a timeline sync type has no import (or export) of sync files; the
++    * NULL call took render_service down in GetFenceFdFromSemaphore. */
++   if (unlikely(sync->type->import_sync_file == NULL))
++      return vk_errorf(device, VK_ERROR_INVALID_EXTERNAL_HANDLE,
++                       "sync type cannot import a sync file");
++
+    return sync->type->import_sync_file(device, sync, sync_file);
+ }
+ 
+@@ -511,6 +517,10 @@ vk_sync_export_sync_file(struct vk_device *device,
+                          int *sync_file)
+ {
+    assert(!(sync->flags & VK_SYNC_IS_TIMELINE));
++   if (unlikely(sync->type->export_sync_file == NULL))
++      return vk_errorf(device, VK_ERROR_INVALID_EXTERNAL_HANDLE,
++                       "sync type cannot export a sync file");
++
+    return sync->type->export_sync_file(device, sync, sync_file);
+ }
+ 

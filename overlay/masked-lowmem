@@ -1,0 +1,166 @@
+# Services cut for phones below the 6 GB minimum (Meter.MIN_RAM_GB).
+# On a 3.84 GB machine the full set is 144 processes and 4.2 GB of RssAnon+VmSwap;
+# lmkd then kills the app within 40 s (reason: swap is extremely low). With these cut
+# it runs at 92-106 processes and ~3.5 GB, bootevent reaches boot.completed and
+# sceneboard draws the desktop.
+#
+# Applied by tools/stage.sh only when it is called with lowmem as its third word.
+#
+# These must NOT be cut, or the launcher never starts (found by watching bootevent in
+# the container run/kmsg):
+#   bms_broker, broker, distributedbms             bundle manager appspawn asks before any HAP starts
+#   sandbox_manager_service, file_system_service   the sandbox an app is given at start
+#   accountmgr, huawei_id_svc                      the user 0 the launcher is started for
+#   app_detection_service                          starts the apps that come up with the system
+#
+# bootevent order on a working boot, for reference:
+#   hdf_devmgr -> samgr -> param_watcher -> concurrentTask -> huks -> netmanager -> netsysnative
+#   -> composer_host -> renderservice -> powermgr -> avsession -> useriam -> bootanimation.ready
+#   -> appfwk -> bootanimation.started -> bms.main.bundles -> appspawn -> bootanimation.finished
+#   -> boot.completed -> launcher.ready
+/system/etc/init/CollaborationAwareness.cfg
+/system/etc/init/CollaborationFwk.cfg
+/system/etc/init/CollaborationFwkExt.cfg
+/system/etc/init/ContinueServices.cfg
+/system/etc/init/aam_connection_svc.cfg
+/system/etc/init/activation_lock.cfg
+/system/etc/init/ai_app_controller_service.cfg
+/system/etc/init/ai_dispatcher_engine_service.cfg
+/system/etc/init/aiengine.cfg
+/system/etc/init/aimgr.cfg
+/system/etc/init/aip_service.cfg
+/system/etc/init/anti_fraud_service.cfg
+/system/etc/init/api_policy_service.cfg
+/system/etc/init/app_domain_verify_agent.cfg
+/system/etc/init/app_fwk_update_service.cfg
+/system/etc/init/app_lock_service.cfg
+/system/etc/init/appgallery_service.cfg
+/system/etc/init/aps_manager.cfg
+/system/etc/init/backup.cfg
+/system/etc/init/batterycareservice.cfg
+/system/etc/init/bluetooth_service.cfg
+/system/etc/init/camera_service.cfg
+/system/etc/init/car_distributed_engine.cfg
+/system/etc/init/cast_engine_service.cfg
+/system/etc/init/ccz_service.cfg
+/system/etc/init/cert_manager_service.cfg
+/system/etc/init/chrservice.cfg
+/system/etc/init/client_cloud_accelerate.cfg
+/system/etc/init/client_cloud_cache_service.cfg
+/system/etc/init/cloud_backup_service.cfg
+/system/etc/init/cloud_develop_proxy.cfg
+/system/etc/init/cloud_interface_auth.cfg
+/system/etc/init/cloudfiledaemon.cfg
+/system/etc/init/cloudkit_service.cfg
+/system/etc/init/code_crypto.cfg
+/system/etc/init/code_protect.cfg
+/system/etc/init/collaboration_service.cfg
+/system/etc/init/companiondeviceauth_ext.cfg
+/system/etc/init/console.cfg
+/system/etc/init/cups_service.cfg
+/system/etc/init/custom_config_service.cfg
+/system/etc/init/d2d_service.cfg
+/system/etc/init/data_awareness_service.cfg
+/system/etc/init/data_mining_service.cfg
+/system/etc/init/dcall.cfg
+/system/etc/init/dcas_service.cfg
+/system/etc/init/devattest_service.cfg
+/system/etc/init/device_activate_service.cfg
+/system/etc/init/device_manager.cfg
+/system/etc/init/device_usage_statistics_service.cfg
+/system/etc/init/deviceauth_service.cfg
+/system/etc/init/deviceprofile.cfg
+/system/etc/init/dh_backup_manager.cfg
+/system/etc/init/dhardware.cfg
+/system/etc/init/disk_manager.cfg
+/system/etc/init/distributedfile.cfg
+/system/etc/init/distributedsched.cfg
+/system/etc/init/dllite_service.cfg
+/system/etc/init/dlp_credential_service.cfg
+/system/etc/init/dlp_hide_service_sa.cfg
+/system/etc/init/dlp_permission_service.cfg
+/system/etc/init/dmsdpadapter.cfg
+/system/etc/init/downloadservice.cfg
+/system/etc/init/dsmm_service.cfg
+/system/etc/init/edc.cfg
+/system/etc/init/edm.cfg
+/system/etc/init/ethernet.cfg
+/system/etc/init/flashlight_service.cfg
+/system/etc/init/fusion_connectivity.cfg
+/system/etc/init/fusion_connectivity_manager_ext.cfg
+/system/etc/init/fusion_connectivity_multilink_service.cfg
+/system/etc/init/fusion_ranging.cfg
+/system/etc/init/fusioncomm.cfg
+/system/etc/init/gamecontroller_server.cfg
+/system/etc/init/gameservice_server.cfg
+/system/etc/init/gewu_service.cfg
+/system/etc/init/healthsport_services.cfg
+/system/etc/init/hiar_acc_service.cfg
+/system/etc/init/hiview.cfg
+/system/etc/init/hmos_fusion_manager.cfg
+/system/etc/init/hwnffserver.cfg
+/system/etc/init/iSulad.cfg
+/system/etc/init/ifaa.cfg
+/system/etc/init/index_insert_service.cfg
+/system/etc/init/intell_voice_service.cfg
+/system/etc/init/kdump_resize.cfg
+/system/etc/init/key_enable.cfg
+/system/etc/init/kingkongd.cfg
+/system/etc/init/large_model_engine.cfg
+/system/etc/init/local_code_sign.cfg
+/system/etc/init/main_mission_service.cfg
+/system/etc/init/mechbody.cfg
+/system/etc/init/media_analysis_service.cfg
+/system/etc/init/media_cloud_enhance_service.cfg
+/system/etc/init/memleak_tracker.cfg
+/system/etc/init/midi_server.cfg
+/system/etc/init/msdp_musl.cfg
+/system/etc/init/nav_info_service.cfg
+/system/etc/init/nfc_service.cfg
+/system/etc/init/nfc_tag_service.cfg
+/system/etc/init/oaidservice.cfg
+/system/etc/init/parentcontrolservice.cfg
+/system/etc/init/printservice.cfg
+/system/etc/init/privacy.cfg
+/system/etc/init/private_space_service.cfg
+/system/etc/init/push_manager_service.cfg
+/system/etc/init/quick_fix.cfg
+/system/etc/init/quickfix.cfg
+/system/etc/init/remote_communication.cfg
+/system/etc/init/rgm_engine_plugin.cfg
+/system/etc/init/rgm_manager.cfg
+/system/etc/init/safe_browsing_service.cfg
+/system/etc/init/satellite_service.cfg
+/system/etc/init/scanservice.cfg
+/system/etc/init/se_service.cfg
+/system/etc/init/secure_access_fence.cfg
+/system/etc/init/secure_space_mgr.cfg
+/system/etc/init/security_collector.cfg
+/system/etc/init/security_component_service.cfg
+/system/etc/init/security_detect.cfg
+/system/etc/init/security_guard.cfg
+/system/etc/init/security_privacy_server.cfg
+/system/etc/init/sharing_service.cfg
+/system/etc/init/skytone_service.cfg
+/system/etc/init/soter.cfg
+/system/etc/init/stop_watchdog_service.cfg
+/system/etc/init/stylus_service.cfg
+/system/etc/init/super_privacy_server.cfg
+/system/etc/init/sys_installer.cfg
+/system/etc/init/sys_installer_ext.cfg
+/system/etc/init/sys_installer_sa.cfg
+/system/etc/init/testserver.cfg
+/system/etc/init/thp_extra.cfg
+/system/etc/init/token_sync.cfg
+/system/etc/init/trusted_app_service.cfg
+/system/etc/init/trusted_ring_service.cfg
+/system/etc/init/ubsan.cfg
+/system/etc/init/updater_normal.cfg
+/system/etc/init/updater_sa.cfg
+/system/etc/init/video_processing_service.cfg
+/system/etc/init/voip_call_manager.cfg
+/system/etc/init/wear_link_service.cfg
+/system/etc/init/wireless_hid_accessory_manager_ability.cfg
+/system/etc/init/wireless_hid_accessory_manager_service.cfg
+/system/etc/init/xlogcat.cfg
+/system/etc/init/xpower.cfg
